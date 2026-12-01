@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 _APPLICATION_ID = 0x59514D58
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _SCHEMA = (
     '''CREATE TABLE scores (
         score_id INTEGER PRIMARY KEY,
@@ -55,11 +55,21 @@ _SCHEMA = (
         frame TEXT NOT NULL,
         value INTEGER NOT NULL CHECK (value BETWEEN -128 AND 127),
         sources TEXT NOT NULL,
+        relay TEXT,
         UNIQUE (session_id, seat, frame),
         FOREIGN KEY (session_id, seat) REFERENCES seats(session_id, seat)
     )''',
     'CREATE INDEX delivery_seat_order ON deliveries (session_id, seat, receipt_id)',
     'CREATE INDEX delivery_session_order ON deliveries (session_id, receipt_id)',
+    '''CREATE TABLE relay_plans (
+        session_id TEXT PRIMARY KEY NOT NULL,
+        from_seat TEXT NOT NULL,
+        to_seat TEXT NOT NULL,
+        delay INTEGER NOT NULL CHECK (delay IN (0, 1)),
+        CHECK (from_seat <> to_seat),
+        FOREIGN KEY (session_id, from_seat) REFERENCES seats(session_id, seat) ON DELETE CASCADE,
+        FOREIGN KEY (session_id, to_seat) REFERENCES seats(session_id, seat) ON DELETE CASCADE
+    )''',
     '''CREATE TABLE closeouts (
         closeout_id INTEGER PRIMARY KEY,
         session_id TEXT NOT NULL UNIQUE REFERENCES sessions(session_id),
@@ -88,11 +98,30 @@ def write_transaction(connection: sqlite3.Connection):
         raise
 
 
+def _migrate_v1_to_v2(connection: sqlite3.Connection) -> None:
+    connection.execute('ALTER TABLE deliveries ADD COLUMN relay TEXT')
+    connection.execute(
+        '''CREATE TABLE relay_plans (
+            session_id TEXT PRIMARY KEY NOT NULL,
+            from_seat TEXT NOT NULL,
+            to_seat TEXT NOT NULL,
+            delay INTEGER NOT NULL CHECK (delay IN (0, 1)),
+            CHECK (from_seat <> to_seat),
+            FOREIGN KEY (session_id, from_seat) REFERENCES seats(session_id, seat) ON DELETE CASCADE,
+            FOREIGN KEY (session_id, to_seat) REFERENCES seats(session_id, seat) ON DELETE CASCADE
+        )'''
+    )
+    connection.execute(f'PRAGMA user_version = {_SCHEMA_VERSION}')
+
+
 def initialize_database(path: str | Path) -> None:
     with closing(open_database(path)) as connection, write_transaction(connection):
         application = connection.execute('PRAGMA application_id').fetchone()[0]
         version = connection.execute('PRAGMA user_version').fetchone()[0]
         if (application, version) == (_APPLICATION_ID, _SCHEMA_VERSION):
+            return
+        if (application, version) == (_APPLICATION_ID, 1):
+            _migrate_v1_to_v2(connection)
             return
         occupied = connection.execute(
             "SELECT 1 FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' LIMIT 1",

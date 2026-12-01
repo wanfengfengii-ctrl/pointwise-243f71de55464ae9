@@ -1,6 +1,7 @@
 from sqlite3 import Connection
 
 from monitor.soundcheck import check_first_frame
+from rehearsal.relay_plan import RELAY_POLICY, read_relay_plan, store_relay_plan, validate_relay
 from rehearsal.seating import list_seats, store_seating, validate_seating
 from rehearsal.session import Session, StageConflict, read_session, save_prepared_plan
 from score.parts import validate_label
@@ -26,13 +27,14 @@ def _validate_sources(sources: object, seating: dict[str, str]) -> dict[str, lis
     return result
 
 
-def submit_listen_plan(connection: Connection, session_id, score_id, seating, sources) -> dict:
+def submit_listen_plan(connection: Connection, session_id, score_id, seating, sources, relay=None) -> dict:
     session = read_session(connection, session_id)
     if session is not None and session.phase != 'preparing':
         raise StageConflict('the opened plan is fixed')
     revision = get_revision(connection, score_id)
     seats = validate_seating(seating, revision)
     members = _validate_sources(sources, seats)
+    route = validate_relay(relay, seats, members) if relay is not None else None
     soundcheck = check_first_frame(revision.beats.first, members)
 
     save_prepared_plan(connection, session_id, revision.score_id, soundcheck)
@@ -45,6 +47,7 @@ def submit_listen_plan(connection: Connection, session_id, score_id, seating, so
             for position, source in enumerate(member_list)
         ),
     )
+    store_relay_plan(connection, session_id, route)
     return get_checked_plan(connection, read_session(connection, session_id))
 
 
@@ -59,7 +62,7 @@ def _read_sources(connection: Connection, session_id: str, seat: str) -> tuple[s
 def get_checked_plan(connection: Connection, session: Session) -> dict:
     beats = session.beats or get_revision(connection, session.score_id).beats
     seating = list_seats(connection, session.session_id)
-    return {
+    plan = {
         'status': session.phase,
         'session_id': session.session_id,
         'score_id': session.score_id,
@@ -68,6 +71,11 @@ def get_checked_plan(connection: Connection, session: Session) -> dict:
         'sources': {seat: list(_read_sources(connection, session.session_id, seat)) for seat in seating},
         'soundcheck': session.soundcheck,
     }
+    route = read_relay_plan(connection, session.session_id)
+    if route is not None:
+        plan['relay'] = route.as_json()
+        plan['relay_policy'] = RELAY_POLICY
+    return plan
 
 
 def get_frozen_sources(connection: Connection, session: Session, seat: str) -> tuple[str, ...]:

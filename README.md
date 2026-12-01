@@ -33,3 +33,7 @@ python3 -B -m rehearsal.http_api --db /tmp/yuqiao-rehearsal.sqlite --port 8765
 HTTP 400 表示输入无效，404 表示操作、稿号、场次、席位或收场号不存在，409 表示阶段或正式结论冲突。没有已校听方案而尝试开练，或未开练而尝试收场，返回 409。错误应答包括 `status`、`error` 和 `message`。数据库写事务决定并发操作的先后，复盘只含关闭前实际提交的交付。
 
 `coverage` 的 `delivered_count` 统计实际交付，`delivered_through` 是已交连续前缀的末帧（无前缀时为 `null`），`remaining` 是尚未交付的闭区间数组。已送或已齐但没有实际领取的帧仍属于未交范围。
+
+## 转送（relay）
+
+`/listen_plan` 支持可选 `relay` 字段，把上游席已经听到的返听转送给下游席，可同帧（`delay: 0`）或延后一帧（`delay: 1`），字段与领听、收场口径见 `RELAY.md`。全服务统一公布并固定采用 `heard`（保实听）口径：转送贡献沿用上游首执的实际限幅值并省去与上游重合的直送项；普通场、旧库既有场次和旧收场件照原接口办理。

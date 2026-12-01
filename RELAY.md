@@ -4,7 +4,7 @@
 
 保留 README 中的 JSON POST 接口。`/listen_plan` 的可选 `relay` 字段示例为 `{"from_seat":"R","to_seat":"X","delay":0}`。两席必须已分席且互异，上游席的普通 `sources` 清单不得包含下游席。`delay` 为整数 `0` 或 `1`，依次表示同帧或延后一帧。无效转送配置返回 400 并保留原有效准备方案。准备态沿原规则整份替换，省略 `relay` 表示普通配置。开练后变更计划返回 409。
 
-带转送的 `/listen_plan` 与 `/open` 原应答另含 `relay` 和 `relay_policy`。服务统一采用 `heard`（保实听）或 `direct`（保直送），开练后本场沿固定配置办理。`sources` 和 `soundcheck` 继续显示普通直送清单及其原校听结果。
+带转送的 `/listen_plan` 与 `/open` 原应答另含 `relay` 和 `relay_policy`。服务统一采用 `heard`（保实听）或 `direct`（保直送），开练后本场沿固定配置办理。本服务选定并公布的统一口径为 **`heard`（保实听）**：`relay_policy` 对所有带转送场次固定返回 `heard`，实现同时保留 `direct` 分支但不对外切换。`sources` 和 `soundcheck` 继续显示普通直送清单及其原校听结果。
 
 ## 领听与收场
 
